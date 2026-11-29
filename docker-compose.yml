@@ -45,9 +45,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       AUTH_DB: /data/auth.db
     volumes: [auth_data:/data]
-    # TEMPORAL (se cierra en la Parte F): red publica y puerto solo en 127.0.0.1
-    networks: [interna, publica]
-    ports: ["127.0.0.1:8001:8000"]
+    networks: [interna]
 
   clientes:
     <<: *servicio
@@ -70,7 +68,7 @@ services:
     build: {<<: *construir, args: {SERVICIO: ventas}}
     environment:
       REDIS_HOST: redis
-      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_HOST: amqp://ventas:${RMQ_CLAVE_VENTAS}@rabbitmq:5672/%2F
       API_KEY: ${API_KEY_VENTAS:-}
     networks: [interna]
     depends_on: [redis, clientes, productos]
@@ -78,11 +76,11 @@ services:
   ia:
     <<: *servicio
     build: {<<: *construir, args: {SERVICIO: ia_service}}
-    environment:
+    environment: &entorno_ia
       VENTAS_URL: http://ventas:8000
       MODELO_PATH: /modelos/modelo.joblib
       REDIS_HOST: redis
-      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_HOST: amqp://ia:${RMQ_CLAVE_IA}@rabbitmq:5672/%2F
       API_KEY: ${API_KEY_IA:-}
     volumes: [modelos:/modelos]
     networks: [interna]
@@ -112,6 +110,9 @@ services:
   rabbitmq:
     image: rabbitmq:4-management
     restart: unless-stopped
+    environment:                       # el usuario guest deja de existir
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
     ports: ["127.0.0.1:15672:15672"]
     networks: [interna, gestion]
     healthcheck:
@@ -122,7 +123,7 @@ services:
   notificaciones:
     <<: *servicio
     build: {<<: *construir, args: {SERVICIO: notificaciones}}
-    environment: {REDIS_HOST: redis, RABBITMQ_HOST: rabbitmq}
+    environment: {REDIS_HOST: redis, RABBITMQ_HOST: "amqp://notificaciones:${RMQ_CLAVE_NOTIF}@rabbitmq:5672/%2F"}
     networks: [interna]
     depends_on: {rabbitmq: {condition: service_healthy}}
 
@@ -131,9 +132,11 @@ services:
     build: {<<: *construir, args: {SERVICIO: ia_service}}
     command: ["python", "worker.py"]
     environment:
+      <<: *entorno_ia                  # hereda las variables de ia ...
       MODELO_PATH: /modelos/modelo.joblib
       REDIS_HOST: redis
-      RABBITMQ_HOST: rabbitmq
+      # ... y reemplaza solo RABBITMQ_HOST con su propio usuario:
+      RABBITMQ_HOST: amqp://worker:${RMQ_CLAVE_WORKER}@rabbitmq:5672/%2F
       RETARDO_MS: "200"
     volumes: [modelos:/modelos]
     networks: [interna]
