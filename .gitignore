@@ -21,3 +21,11 @@ foto.png
 *.joblib
 .env.claves
 seaweed/s3.json
+
+# lab 7
+.env
+.env.claves
+secretos/
+root.crt
+clientes_antes.json
+*.bak
