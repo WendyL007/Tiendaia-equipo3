@@ -1,4 +1,6 @@
+import json
 import os
+from datetime import datetime, timezone
 import jwt
 import requests
 from fastapi import FastAPI, Request, Response
@@ -47,6 +49,16 @@ TIEMPO_ESPERA = 60
 TIEMPO_SALUD = 3
 
 
+def auditar(usuario: str | None, metodo: str, ruta: str, codigo: int):
+    print(json.dumps({
+        "fecha": datetime.now(timezone.utc).isoformat(),
+        "usuario": usuario,
+        "metodo": metodo,
+        "ruta": ruta,
+        "codigo": codigo,
+    }), flush=True)
+
+
 def autorizar(metodo: str, svc: str, ruta: str, auth: str | None):
     if (metodo, svc) in PUBLICO:
         return "anonimo", None
@@ -64,7 +76,7 @@ def autorizar(metodo: str, svc: str, ruta: str, auth: str | None):
         permitidos = set()
     if "admin" in roles or roles & permitidos:
         return datos["sub"], None
-    return None, JSONResponse({"detail": "Permiso insuficiente"}, 403)
+    return datos["sub"], JSONResponse({"detail": "Permiso insuficiente"}, 403)
 
 
 @app.get("/health")
@@ -86,12 +98,15 @@ async def salud():
     "/api/{svc}/{ruta:path}", methods=["GET", "POST", "PUT", "DELETE"]
 )
 async def proxy(svc: str, req: Request, ruta: str = ""):
+    ruta_log = f"{svc}/{ruta}" if ruta else svc
     if svc not in RUTAS:
+        auditar(None, req.method, ruta_log, 404)
         return Response(status_code=404)
     usuario, error = autorizar(
         req.method, svc, ruta, req.headers.get("authorization")
     )
     if error:
+        auditar(usuario, req.method, ruta_log, error.status_code)
         return error
     cabeceras = {
         "content-type": req.headers.get("content-type", "application/json"),
@@ -112,6 +127,7 @@ async def proxy(svc: str, req: Request, ruta: str = ""):
         timeout=TIEMPO_ESPERA,
         allow_redirects=False,
     )
+    auditar(usuario, req.method, ruta_log, r.status_code)
     return Response(
         r.content, r.status_code, media_type=r.headers.get("content-type")
     )

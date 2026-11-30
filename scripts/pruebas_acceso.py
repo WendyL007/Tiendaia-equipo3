@@ -67,6 +67,15 @@ probar("analista: POST ventas", 403, "POST", "/api/ventas", T["analista"],
 probar("analista: POST ia/train", 403, "POST", "/api/ia/train", T["analista"])
 probar("admin: POST ia/train", 200, "POST", "/api/ia/train", T["admin"])
 probar("vendedor: DELETE clientes/1", 403, "DELETE", "/api/clientes/1", T["vendedor"])
+# Casos nuevos: revocación de claves de servicio (Paso 5)
+probar("admin: POST auth/servicios (temporal)", 201, "POST", "/api/auth/servicios", T["admin"],
+       {"servicio": "prueba-revoc"})
+probar("vendedor: DELETE auth/servicios/prueba-revoc", 403, "DELETE",
+       "/api/auth/servicios/prueba-revoc", T["vendedor"])
+probar("admin: DELETE auth/servicios/prueba-revoc", 204, "DELETE",
+       "/api/auth/servicios/prueba-revoc", T["admin"])
+probar("admin: DELETE auth/servicios/prueba-revoc (404)", 404, "DELETE",
+       "/api/auth/servicios/prueba-revoc", T["admin"])
 print(f"{'Prueba':45} {'Esperado':>8} {'Obtenido':>8}")
 for nombre, esperado, obtenido in resultados:
     marca = "OK" if esperado == obtenido else "FALLA"
